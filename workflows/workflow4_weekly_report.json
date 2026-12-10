@@ -1,0 +1,125 @@
+{
+  "name": "4 - Weekly Status Report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                5
+              ],
+              "triggerAtHour": 17,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "8e2a4ace-330e-42eb-9a89-b4cee6f803cf",
+      "name": "Every Friday 5PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT p.project_code, p.client_name, ep.phase_name, ep.status,\n  COUNT(pt.id) AS total_tasks,\n  COUNT(pt.id) FILTER (WHERE pt.is_completed) AS completed_tasks\nFROM projects p\nJOIN execution_phases ep ON ep.project_id = p.id AND ep.status = 'In Progress'\nLEFT JOIN phase_tasks pt ON pt.phase_id = ep.id\nWHERE p.status = 'In Progress'\nGROUP BY p.project_code, p.client_name, ep.phase_name, ep.status\nORDER BY p.project_code",
+        "options": {}
+      },
+      "id": "0390c843-550b-4bfd-aae4-912d1c32d30b",
+      "name": "Get Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        450,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== EDIT THIS LINE =====\nconst TO_EMAIL = 'stakeholders@company.com';\n// ==========================\nconst rows = $input.all().map(i => i.json);\nconst tr = rows.map(r => {\n  const t = Number(r.total_tasks) || 0, c = Number(r.completed_tasks) || 0;\n  const pct = t ? Math.round(c / t * 100) : 0;\n  return `<tr><td>${r.project_code}</td><td>${r.client_name}</td><td>${r.phase_name}</td><td>${r.status}</td><td>${pct}%</td></tr>`;\n}).join('');\nconst html = `<h2>Weekly Status Report</h2><table border=\"1\" cellpadding=\"6\" style=\"border-collapse:collapse\"><tr><th>Project</th><th>Client</th><th>Phase</th><th>Status</th><th>Progress</th></tr>${tr}</table>`;\nreturn [{ json: { projectId: null, to: TO_EMAIL, toName: 'Project Stakeholders', role: 'stakeholder',\n  subject: `Weekly Status Report - ${new Date().toISOString().slice(0, 10)}`, html } }];"
+      },
+      "id": "179e7b6f-b434-4df1-b14f-a35c0dcb52eb",
+      "name": "Build Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        650,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO notifications (project_id, notification_type, recipient_email, recipient_name, recipient_role, subject, message, is_sent, sent_via)\nVALUES ($1, 'email', $2, $3, $4, $5, $6, false, 'queued') RETURNING id",
+        "options": {
+          "queryReplacement": "={{ [ $json.projectId, $json.to, $json.toName, $json.role, $json.subject, $json.html ] }}"
+        }
+      },
+      "id": "9b79fc0a-b56d-4297-9a6c-a4a136b79e05",
+      "name": "Queue Notification",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        850,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Project Dashboard DB"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every Friday 5PM": {
+      "main": [
+        [
+          {
+            "node": "Get Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Status": {
+      "main": [
+        [
+          {
+            "node": "Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Report": {
+      "main": [
+        [
+          {
+            "node": "Queue Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "name": "5 - Client Email Draft on Sign-Off",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ae6a5",
+        "options": {}
+      },
+      "id": "32aff848-225c-4ec9-9ac5-2f4aa9003885",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        250,
+        300
+      ],
+      "webhookId": "c1aff547-1c9f-48e8-8a74-35c868813622"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM projects WHERE id = $1",
+        "options": {
+          "queryReplacement": "={{ $json.body.projectId }}"
+        }
+      },
+      "id": "94bde45a-b76f-43f1-9b11-849c6781908f",
+      "name": "Get Project",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        450,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Get Project').first().json;\nconst d = v => v ? new Date(v).toISOString().slice(0, 10) : 'TBD';\nconst scope = Array.isArray(p.scope) ? p.scope.join(', ') : '';\nconst draft = `Subject: Project Initiation Confirmation - ${p.project_code}\n\nDear ${p.client_name},\n\nWe are pleased to confirm the initiation of project ${p.project_code}.\n\nDescription: ${p.description || '-'}\nScope: ${scope || '-'}\nStart date: ${d(p.project_start_date)}\nEnd date: ${d(p.project_end_date)}\n\nOur team will be in touch shortly with next steps.\n\nKind regards,\nProject Team`;\nreturn [{ json: { projectId: p.id, draft } }];"
+      },
+      "id": "4f8cd671-8f46-43cd-8792-cb2fe9317970",
+      "name": "Build Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        650,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH s AS (\n  UPDATE project_signoffs SET draft_email_content = $1\n  WHERE id = (SELECT id FROM project_signoffs WHERE project_id = $2 ORDER BY id DESC LIMIT 1)\n  RETURNING id\n)\nUPDATE projects SET status = 'In Progress', updated_at = CURRENT_TIMESTAMP\nWHERE id = $2 RETURNING id, project_code",
+        "options": {
+          "queryReplacement": "={{ [ $json.draft, $json.projectId ] }}"
+        }
+      },
+      "id": "5c7a6c75-7aad-44bc-a6ef-c7d3639d4059",
+      "name": "Store Draft and Start Project",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        850,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Project Dashboard DB"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get Project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Project": {
+      "main": [
+        [
+          {
+            "node": "Build Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Draft": {
+      "main": [
+        [
+          {
+            "node": "Store Draft and Start Project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

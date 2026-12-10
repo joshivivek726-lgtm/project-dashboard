@@ -1,0 +1,152 @@
+{
+  "name": "1 - Notify Resource Manager - New Project",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ae6a2",
+        "options": {}
+      },
+      "id": "937779c9-befc-4625-b4f4-a08a8182543f",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        250,
+        300
+      ],
+      "webhookId": "30684479-7dca-4fbc-acf2-db0aa5babe5b"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, project_code, client_name, partner_name, project_start_date, project_end_date FROM projects WHERE id = $1",
+        "options": {
+          "queryReplacement": "={{ $json.body.projectId }}"
+        }
+      },
+      "id": "74ea608d-f135-439f-8085-a25b2b7a7295",
+      "name": "Get Project",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        450,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== EDIT THIS LINE =====\nconst TO_EMAIL = 'resource.manager@company.com';\n// ==========================\nconst p = $('Get Project').first().json;\nconst d = v => v ? new Date(v).toISOString().slice(0, 10) : '-';\nconst html = `<h2>New Project Created</h2>\n<p><b>Project Code:</b> ${p.project_code}</p>\n<p><b>Client:</b> ${p.client_name}</p>\n<p><b>Partner:</b> ${p.partner_name || '-'}</p>\n<p><b>Start:</b> ${d(p.project_start_date)} &nbsp; <b>End:</b> ${d(p.project_end_date)}</p>\n<p>Please allocate resources for this project in the dashboard.</p>`;\nreturn [{ json: { projectId: p.id, to: TO_EMAIL, toName: 'Resource Manager', role: 'resource_manager',\n  subject: `New Project Created - ${p.project_code}`, html } }];"
+      },
+      "id": "710119f9-3bac-44c6-ac39-4dc015205d09",
+      "name": "Build Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        650,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO notifications (project_id, notification_type, recipient_email, recipient_name, recipient_role, subject, message, is_sent, sent_via)\nVALUES ($1, 'email', $2, $3, $4, $5, $6, false, 'queued') RETURNING id",
+        "options": {
+          "queryReplacement": "={{ [ $json.projectId, $json.to, $json.toName, $json.role, $json.subject, $json.html ] }}"
+        }
+      },
+      "id": "ad4ac534-4315-4297-8210-2db48e02c774",
+      "name": "Queue Notification",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        850,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO audit_logs (action, entity_type, entity_id, user_name, details) VALUES ('NOTIFICATION_QUEUED','project',$1,'n8n','Resource Manager notified of new project') RETURNING id",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Email').first().json.projectId ] }}"
+        }
+      },
+      "id": "f6b58858-4fac-4925-9475-c5f78724cd3d",
+      "name": "Log Audit",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1050,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Project Dashboard DB"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get Project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Project": {
+      "main": [
+        [
+          {
+            "node": "Build Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email": {
+      "main": [
+        [
+          {
+            "node": "Queue Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue Notification": {
+      "main": [
+        [
+          {
+            "node": "Log Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

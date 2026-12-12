@@ -59,6 +59,7 @@ check(d.phases.find((x) => x.phaseName === "Build").wsr.length === 1, "status re
 console.log("\nn8n checks (workflows must be Published; waiting 5s for them to run)");
 await sleep(5000);
 const notes = await call("GET", `/api/notifications?projectId=${p.id}`);
+d = await call("GET", `/api/projects/${p.id}`);
 const has = (s) => notes.some((n) => (n.subject || "").includes(s));
 const n8n = [
   [has("New Project Created"), "workflow 1: Resource Manager notification queued"],

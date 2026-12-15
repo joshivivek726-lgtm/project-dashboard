@@ -1,0 +1,577 @@
+{
+  "name": "Project dashboard DB",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ae6a2",
+        "options": {}
+      },
+      "id": "4bc31fae-92b7-437c-92a1-ee59575a8421",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -32,
+        -624
+      ],
+      "webhookId": "30684479-7dca-4fbc-acf2-db0aa5babe5b"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, project_code, client_name, partner_name, project_start_date, project_end_date FROM projects WHERE id = $1",
+        "options": {
+          "queryReplacement": "={{ $json.body.projectId }}"
+        }
+      },
+      "id": "0ccf7550-4020-4364-92e7-6d9df1ab8a8f",
+      "name": "Get Project",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        208,
+        -624
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "svE5jFBfpQST4Pk1",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== EDIT THIS LINE =====\nconst TO_EMAIL = 'resource.manager@example.com';\n// ==========================\nconst p = $('Get Project').first().json;\nconst d = v => v ? new Date(v).toISOString().slice(0, 10) : '-';\nconst html = `<h2>New Project Created</h2>\n<p><b>Project Code:</b> ${p.project_code}</p>\n<p><b>Client:</b> ${p.client_name}</p>\n<p><b>Partner:</b> ${p.partner_name || '-'}</p>\n<p><b>Start:</b> ${d(p.project_start_date)} &nbsp; <b>End:</b> ${d(p.project_end_date)}</p>\n<p>Please allocate resources for this project in the dashboard.</p>`;\nreturn [{ json: { projectId: p.id, to: TO_EMAIL, toName: 'Resource Manager', role: 'resource_manager',\n  subject: `New Project Created - ${p.project_code}`, html } }];"
+      },
+      "id": "feab1079-2cd2-4b72-890a-52b3e9f41662",
+      "name": "Build Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        -624
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO notifications (project_id, notification_type, recipient_email, recipient_name, recipient_role, subject, message, is_sent, sent_via)\nVALUES ($1, 'email', $2, $3, $4, $5, $6, false, 'queued') RETURNING id",
+        "options": {
+          "queryReplacement": "={{ [ $json.projectId, $json.to, $json.toName, $json.role, $json.subject, $json.html ] }}"
+        }
+      },
+      "id": "2eee8082-58d1-42bc-86d2-b9899b0c0cdb",
+      "name": "Queue Notification",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        576,
+        -624
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "svE5jFBfpQST4Pk1",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO audit_logs (action, entity_type, entity_id, user_name, details) VALUES ('NOTIFICATION_QUEUED','project',$1,'n8n','Resource Manager notified of new project') RETURNING id",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Email').first().json.projectId ] }}"
+        }
+      },
+      "id": "c0b076c2-0306-43c7-9cf5-2481c6b7bacb",
+      "name": "Log Audit",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        768,
+        -624
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "svE5jFBfpQST4Pk1",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE projects SET status = 'Resources Allocated', updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING id, project_code",
+        "options": {
+          "queryReplacement": "={{ $json.body.projectId }}"
+        }
+      },
+      "id": "c6eb5469-3abc-4682-940b-d1fa74656d4e",
+      "name": "Update Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        352,
+        -352
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "svE5jFBfpQST4Pk1",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ae6a3",
+        "options": {}
+      },
+      "id": "d89c6856-0ce9-4d2d-8733-f8ee214da0a9",
+      "name": "Webhook1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        144,
+        -352
+      ],
+      "webhookId": "c9fcb418-03fd-4aca-95e9-19394ff4cdc9"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $('Webhook1').first().json.body;\nconst html = `<h2>Resources Allocated - ${b.projectCode}</h2>\n<p>The Resource Manager has allocated resources for this project.</p>\n<p><b>Onshore team:</b> ${b.onshoreCount} members<br><b>Offshore team:</b> ${b.offshoreCount} members</p>\n<p>Please review and proceed with project validation in the dashboard.</p>`;\nreturn [{ json: { projectId: b.projectId, to: b.pmoEmail, toName: b.pmoName, role: 'pmo',\n  subject: `Resources Allocated - ${b.projectCode}`, html } }];"
+      },
+      "id": "58bccad4-a20d-4036-8b76-24174b100d1d",
+      "name": "Build Email1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO notifications (project_id, notification_type, recipient_email, recipient_name, recipient_role, subject, message, is_sent, sent_via)\nVALUES ($1, 'email', $2, $3, $4, $5, $6, false, 'queued') RETURNING id",
+        "options": {
+          "queryReplacement": "={{ [ $json.projectId, $json.to, $json.toName, $json.role, $json.subject, $json.html ] }}"
+        }
+      },
+      "id": "f32adabd-8885-4b86-ab8b-61bdaa66fb63",
+      "name": "Queue Notification1",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        752,
+        -352
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "svE5jFBfpQST4Pk1",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO audit_logs (action, entity_type, entity_id, user_name, details) VALUES ('NOTIFICATION_QUEUED','project',$1,'n8n','PMO notified after resource allocation') RETURNING id",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Email1').first().json.projectId ] }}"
+        }
+      },
+      "id": "aeb511cc-83d0-4944-9ab3-2f6c76ccf2b1",
+      "name": "Log Audit1",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        944,
+        -352
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "svE5jFBfpQST4Pk1",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO notifications (project_id, notification_type, recipient_role, subject, message, is_sent, sent_via)\nSELECT id, 'slack', 'sales_rep', 'Missing project details: ' || project_code, $2, false, 'queued'\nFROM projects WHERE project_code = $1 RETURNING id",
+        "options": {
+          "queryReplacement": "={{ [ $json.body.projectCode, 'Missing: ' + $json.body.missingFields ] }}"
+        }
+      },
+      "id": "c07f7538-bc0a-4d94-ba35-aa9eb887e854",
+      "name": "Queue Slack Alert",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        336,
+        -128
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "svE5jFBfpQST4Pk1",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ae6a4",
+        "options": {}
+      },
+      "id": "df8b9140-a272-46d4-aae1-6c2271823a00",
+      "name": "Webhook2",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        16,
+        -128
+      ],
+      "webhookId": "5e70d945-34d4-4fc5-a06b-fb7f80b65a69"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                5
+              ],
+              "triggerAtHour": 17
+            }
+          ]
+        }
+      },
+      "id": "d91e095a-1e72-4a61-88f5-77c70bc62723",
+      "name": "Every Friday 5PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        16,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT p.project_code, p.client_name, ep.phase_name, ep.status,\n  COUNT(pt.id) AS total_tasks,\n  COUNT(pt.id) FILTER (WHERE pt.is_completed) AS completed_tasks\nFROM projects p\nJOIN execution_phases ep ON ep.project_id = p.id AND ep.status = 'In Progress'\nLEFT JOIN phase_tasks pt ON pt.phase_id = ep.id\nWHERE p.status = 'In Progress'\nGROUP BY p.project_code, p.client_name, ep.phase_name, ep.status\nORDER BY p.project_code",
+        "options": {}
+      },
+      "id": "36e76737-fd61-440a-8c9a-d25acc25d83a",
+      "name": "Get Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        288,
+        112
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "svE5jFBfpQST4Pk1",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== EDIT THIS LINE =====\nconst TO_EMAIL = 'stakeholders@example.com';\n// ==========================\nconst rows = $input.all().map(i => i.json);\nconst tr = rows.map(r => {\n  const t = Number(r.total_tasks) || 0, c = Number(r.completed_tasks) || 0;\n  const pct = t ? Math.round(c / t * 100) : 0;\n  return `<tr><td>${r.project_code}</td><td>${r.client_name}</td><td>${r.phase_name}</td><td>${r.status}</td><td>${pct}%</td></tr>`;\n}).join('');\nconst html = `<h2>Weekly Status Report</h2><table border=\"1\" cellpadding=\"6\" style=\"border-collapse:collapse\"><tr><th>Project</th><th>Client</th><th>Phase</th><th>Status</th><th>Progress</th></tr>${tr}</table>`;\nreturn [{ json: { projectId: null, to: TO_EMAIL, toName: 'Project Stakeholders', role: 'stakeholder',\n  subject: `Weekly Status Report - ${new Date().toISOString().slice(0, 10)}`, html } }];"
+      },
+      "id": "72c326d9-c5c2-488f-9545-e04e678deabf",
+      "name": "Build Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO notifications (project_id, notification_type, recipient_email, recipient_name, recipient_role, subject, message, is_sent, sent_via)\nVALUES ($1, 'email', $2, $3, $4, $5, $6, false, 'queued') RETURNING id",
+        "options": {
+          "queryReplacement": "={{ [ $json.projectId, $json.to, $json.toName, $json.role, $json.subject, $json.html ] }}"
+        }
+      },
+      "id": "b2ac1a2e-6f3f-43d5-9a02-8cefd9f0bbd8",
+      "name": "Queue Notification2",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        752,
+        112
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "svE5jFBfpQST4Pk1",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Get Project1').first().json;\nconst d = v => v ? new Date(v).toISOString().slice(0, 10) : 'TBD';\nconst scope = Array.isArray(p.scope) ? p.scope.join(', ') : '';\nconst draft = `Subject: Project Initiation Confirmation - ${p.project_code}\n\nDear ${p.client_name},\n\nWe are pleased to confirm the initiation of project ${p.project_code}.\n\nDescription: ${p.description || '-'}\nScope: ${scope || '-'}\nStart date: ${d(p.project_start_date)}\nEnd date: ${d(p.project_end_date)}\n\nOur team will be in touch shortly with next steps.\n\nKind regards,\nProject Team`;\nreturn [{ json: { projectId: p.id, draft } }];"
+      },
+      "id": "efaf295c-36e4-45c3-99ab-b056b9c40d05",
+      "name": "Build Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH s AS (\n  UPDATE project_signoffs SET draft_email_content = $1\n  WHERE id = (SELECT id FROM project_signoffs WHERE project_id = $2 ORDER BY id DESC LIMIT 1)\n  RETURNING id\n)\nUPDATE projects SET status = 'In Progress', updated_at = CURRENT_TIMESTAMP\nWHERE id = $2 AND status <> 'Completed' RETURNING id, project_code",
+        "options": {
+          "queryReplacement": "={{ [ $json.draft, $json.projectId ] }}"
+        }
+      },
+      "id": "55d756d6-24da-4559-9dc5-9e63b4f6d46f",
+      "name": "Store Draft and Start Project",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        656,
+        416
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "svE5jFBfpQST4Pk1",
+          "name": "Project Dashboard DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ae6a5",
+        "options": {}
+      },
+      "id": "fd78cbfb-f434-4b9c-905f-067c653a0b73",
+      "name": "Webhook3",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        16,
+        416
+      ],
+      "webhookId": "c1aff547-1c9f-48e8-8a74-35c868813622"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM projects WHERE id = $1",
+        "options": {
+          "queryReplacement": "={{ $json.body.projectId }}"
+        }
+      },
+      "id": "05ae5ed9-351f-46f7-8aa9-d76a0420a84d",
+      "name": "Get Project1",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        416
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "svE5jFBfpQST4Pk1",
+          "name": "Project Dashboard DB"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get Project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Project": {
+      "main": [
+        [
+          {
+            "node": "Build Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email": {
+      "main": [
+        [
+          {
+            "node": "Queue Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue Notification": {
+      "main": [
+        [
+          {
+            "node": "Log Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Status": {
+      "main": [
+        [
+          {
+            "node": "Build Email1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Update Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email1": {
+      "main": [
+        [
+          {
+            "node": "Queue Notification1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue Notification1": {
+      "main": [
+        [
+          {
+            "node": "Log Audit1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook2": {
+      "main": [
+        [
+          {
+            "node": "Queue Slack Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Friday 5PM": {
+      "main": [
+        [
+          {
+            "node": "Get Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Status": {
+      "main": [
+        [
+          {
+            "node": "Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Report": {
+      "main": [
+        [
+          {
+            "node": "Queue Notification2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Draft": {
+      "main": [
+        [
+          {
+            "node": "Store Draft and Start Project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook3": {
+      "main": [
+        [
+          {
+            "node": "Get Project1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Project1": {
+      "main": [
+        [
+          {
+            "node": "Build Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "de66e4d3-2135-4435-bca4-51b7bb94606f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7787e5a86257766657c58a233644ac37df561372e88446e41a12d93b580e6032"
+  },
+  "nodeGroups": [],
+  "id": "8NBUPpntfxQRV6t6",
+  "tags": []
+}

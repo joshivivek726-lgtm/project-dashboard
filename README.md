@@ -48,8 +48,8 @@ psql -d project_dashboard -f database/003_grants.sql
 
 ### 2. n8n
 1. Create a **Postgres** credential named exactly `Project Dashboard DB` (if n8n runs in Docker and Postgres on your host, use host `host.docker.internal`).
-2. Import each file in `workflows/` (**⋯ → Import from file**), attach the credential to the Postgres nodes, then **Publish** each workflow.
-3. Edit the placeholder email addresses at the top of the Code nodes in workflows 1, 2 and 4.
+2. Import `workflows/project-dashboard.json` (**... -> Import from file**), attach the credential to every Postgres node, then **Publish**.
+3. Edit the placeholder `TO_EMAIL` address at the top of the **Build Email** and **Build Report** Code nodes.
 
 | Workflow | Trigger | Does |
 |---|---|---|
@@ -101,13 +101,6 @@ node scripts/smoke-test.mjs    # end-to-end check of the API and the n8n workflo
 | GET | `/api/notifications` | Notifications queued by n8n |
 | GET | `/health` | Health check |
 
-## Known limitations
-
-- **No authentication yet.** Anyone who can reach the API can use it, so run it on a trusted network only. JWT login and per-role permissions are the next step.
-- n8n webhooks are unauthenticated; add header authentication before exposing n8n to the internet.
-- Notifications are queued, not delivered.
-- The role switcher in the UI is a demo convenience, not access control.
-
 ## Roadmap
 
 Login with role-based access · email/Slack delivery · Docker Compose · charts for phase timelines · Jira or ticketing integration (optional).
@@ -131,3 +124,4 @@ This is a working demo, not a production system.
 - **n8n webhooks are unauthenticated.** Add header authentication before exposing n8n to the internet.
 - **Notifications are queued, not delivered.** They are written to the `notifications` table with `is_sent = false`. No email or Slack message is sent yet.
 - **Webhook calls are asynchronous.** The API does not wait for n8n, so a workflow can write slightly after the API has moved on. Workflow 5 guards against this with `status <> 'Completed'`; workflow 2 has a similar theoretical race that has not been observed to cause a problem.
+- **Demo data.** Run `seed-demo.mjs` only on an empty demo database. Each smoke test creates a `SMOKE-xxxxx` project; delete these before taking screenshots.

@@ -280,8 +280,8 @@ app.patch('/api/phases/:id', wrap(async (req, res) => {
   const r = await pool.query(
     `UPDATE execution_phases SET tool_analyst_name=COALESCE($2,tool_analyst_name),
        tool_analyst_email=COALESCE($3,tool_analyst_email), notes=COALESCE($4,notes),
-       start_date=COALESCE($5,start_date) WHERE id=$1 RETURNING *`,
-    [id, b.toolAnalystName ?? null, b.toolAnalystEmail ?? null, b.notes ?? null, b.startDate ?? null]);
+       start_date=COALESCE($5,start_date), end_date=COALESCE($6,end_date) WHERE id=$1 RETURNING *`,
+    [id, b.toolAnalystName ?? null, b.toolAnalystEmail ?? null, b.notes ?? null, b.startDate ?? null, b.endDate ?? null]);
   if (!r.rows[0]) throw httpErr(404, 'Phase not found');
   res.json(toCamel(r.rows[0]));
 }));

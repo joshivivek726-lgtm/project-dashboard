@@ -111,3 +111,23 @@ node scripts/smoke-test.mjs    # end-to-end check of the API and the n8n workflo
 ## Roadmap
 
 Login with role-based access · email/Slack delivery · Docker Compose · charts for phase timelines · Jira or ticketing integration (optional).
+
+## Importing the n8n workflows
+
+Import `workflows/project-dashboard.json` into n8n (three dots, then Import from file). The file stores only the *name* of the Postgres credential, not its details, so after importing:
+
+1. Create a Postgres credential named `Project Dashboard DB` with your own database user and password.
+2. Open each Postgres node and select that credential.
+3. If n8n runs in Docker and Postgres runs on your host, use `host.docker.internal` as the host, not `localhost`.
+4. Edit the placeholder `TO_EMAIL` addresses at the top of the **Build Email** and **Build Report** Code nodes.
+5. Click **Publish**. The API calls the production webhook URLs (`/webhook/ae6a2` to `ae6a5`), which only exist for published workflows.
+
+## Known limitations
+
+This is a working demo, not a production system.
+
+- **No login.** Anyone who can reach the API can read and change data. Run it on a trusted network only. JWT login with role permissions is the next planned build.
+- **The role switcher is a demo convenience**, not access control.
+- **n8n webhooks are unauthenticated.** Add header authentication before exposing n8n to the internet.
+- **Notifications are queued, not delivered.** They are written to the `notifications` table with `is_sent = false`. No email or Slack message is sent yet.
+- **Webhook calls are asynchronous.** The API does not wait for n8n, so a workflow can write slightly after the API has moved on. Workflow 5 guards against this with `status <> 'Completed'`; workflow 2 has a similar theoretical race that has not been observed to cause a problem.
